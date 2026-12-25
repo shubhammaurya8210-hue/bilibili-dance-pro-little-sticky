@@ -108,6 +108,8 @@ def render_edited_video(
     ff_cmd = [
         "ffmpeg",
         "-y",
+        "-loglevel",
+        "error",
         "-f",
         "rawvideo",
         "-vcodec",
@@ -177,10 +179,13 @@ def render_edited_video(
     finally:
         if mask_extractor is not None:
             mask_extractor.close()
-        if ff_proc.stdin:
+        if ff_proc.stdin and not ff_proc.stdin.closed:
             ff_proc.stdin.close()
 
-    _, stderr_bytes = ff_proc.communicate(timeout=600)
+    stderr_bytes = ff_proc.stderr.read() if ff_proc.stderr else b""
+    if ff_proc.stderr and not ff_proc.stderr.closed:
+        ff_proc.stderr.close()
+    ff_proc.wait(timeout=600)
     if ff_proc.returncode != 0 or not out_silent_mp4.exists() or out_silent_mp4.stat().st_size < 50_000:
         raise RuntimeError(f"FFmpeg video encode failed: {(stderr_bytes or b'').decode('utf-8', 'ignore')[-300:]}")
 
