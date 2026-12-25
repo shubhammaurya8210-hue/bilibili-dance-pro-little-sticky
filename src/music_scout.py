@@ -14,52 +14,150 @@ import numpy as np
 import requests
 
 APPLE_USA_RSS = "https://rss.marketingtools.apple.com/api/v2/us/music/most-played/25/songs.json"
-ITUNES_TOP_RSS = "https://itunes.apple.com/us/rss/topsongs/limit=25/json"
+AUDIUS_APP = "LittleStickyDance"
 EXPLICIT_RE = re.compile(r"\b(explicit|dirty|nsfw|fuck|shit|bitch|nigga|uncensored)\b|\[e\]", re.IGNORECASE)
 
-TRENDING_SEARCH_QUERIES = [
-    ("ytsearch8:viral reels dance phonk clean 2026", "dark_phonk"),
-    ("ytsearch6:viral tiktok dance pop clean hit", "energetic_pop"),
-    ("ytsearch6:cyber edm dance beat drop instrumental", "cyber_edm"),
+AUDIUS_TRENDING_GENRES = [
+    ("Electronic", "cyber_edm"),
+    ("Pop", "energetic_pop"),
+    ("Hip-Hop/Rap", "hiphop_street"),
 ]
-ROYALTY_FREE_QUERIES = [
-    ("ytsearch10:NoCopyrightSounds phonk dance release", "dark_phonk"),
-    ("ytsearch8:NoCopyrightSounds upbeat electronic pop", "energetic_pop"),
-    ("ytsearch6:BreakingCopyright energetic hip hop beat", "hiphop_street"),
+AUDIUS_SEARCH_QUERIES = [
+    ("phonk", "dark_phonk"),
+    ("dark phonk", "dark_phonk"),
+    ("dance pop", "energetic_pop"),
+    ("edm drop", "cyber_edm"),
+    ("aesthetic beat", "smooth_aesthetic"),
 ]
+SOUNDCLOUD_TRENDING_QUERIES = [
+    ("scsearch8:dark phonk drift", "dark_phonk"),
+    ("scsearch8:dance pop viral remix", "energetic_pop"),
+    ("scsearch6:cyber edm bass drop", "cyber_edm"),
+]
+SOUNDCLOUD_RF_QUERIES = [
+    ("scsearch10:nocopyrightsounds phonk", "dark_phonk"),
+    ("scsearch8:nocopyrightsounds electronic dance", "cyber_edm"),
+    ("scsearch8:royalty free hip hop beat", "hiphop_street"),
+]
+
+
+def _get_audius_host() -> str:
+    try:
+        hosts = requests.get("https://api.audius.co", timeout=10).json().get("data") or []
+        if hosts:
+            return str(hosts[0]).rstrip("/")
+    except Exception:
+        pass
+    return "https://api.audius.co"
+
+
+def _fetch_audius_candidates(music_mode: str) -> list[dict[str, Any]]:
+    host = _get_audius_host()
+    candidates: list[dict[str, Any]] = []
+    seen: set[str] = set()
+
+    def _add_track(t: dict[str, Any], default_mood: str) -> None:
+        tid = str(t.get("id") or "")
+        title = str(t.get("title") or "").strip()
+        artist = str(((t.get("user") or {}).get("name")) or "").strip()
+        dur = int(t.get("duration") or 0)
+        if not tid or tid in seen or not title or not (35 <= dur <= 320):
+            return
+        full_title = f"{artist} - {title}" if artist else title
+        if EXPLICIT_RE.search(full_title):
+            return
+        lic = str(t.get("license") or "")
+        is_cc = ("CC" in lic.upper()) or ("CREATIVE COMMONS" in lic.upper()) or ("PUBLIC DOMAIN" in lic.upper())
+        if music_mode == "ROYALTY_FREE" and not is_cc and "free" not in full_title.lower():
+            return
+        seen.add(tid)
+        candidates.append(
+            {
+                "id": f"aud_{tid}",
+                "title": full_title[:120],
+                "url": f"{host}/v1/tracks/{tid}/stream?app_name={AUDIUS_APP}",
+                "source": "audius",
+                "mood": default_mood,
+                "mode": "ROYALTY_FREE" if (music_mode == "ROYALTY_FREE" or is_cc) else "TRENDING_GLOBAL",
+            }
+        )
+
+    for genre, mood in AUDIUS_TRENDING_GENRES:
+        try:
+            r = requests.get(
+                f"{host}/v1/tracks/trending",
+                params={"genre": genre, "limit": 12, "app_name": AUDIUS_APP},
+                timeout=15,
+            ).json()
+            for t in r.get("data") or []:
+                _add_track(t, mood)
+        except Exception as exc:
+            print(f"[warn] Audius trending ({genre}) failed: {exc}", file=sys.stderr)
+
+    for q, mood in AUDIUS_SEARCH_QUERIES:
+        try:
+            r = requests.get(
+                f"{host}/v1/tracks/search",
+                params={"query": q, "limit": 8, "app_name": AUDIUS_APP},
+                timeout=15,
+            ).json()
+            for t in r.get("data") or []:
+                _add_track(t, mood)
+        except Exception as exc:
+            print(f"[warn] Audius search ({q}) failed: {exc}", file=sys.stderr)
+
+    return candidates
 
 
 def _yt_dlp_flat(query: str) -> list[dict[str, str]]:
     cmd = [sys.executable, "-m", "yt_dlp", "--flat-playlist", "--dump-single-json", "--no-warnings", query]
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
-    if proc.returncode != 0 or not proc.stdout.strip():
-        return []
     try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=45)
+        if proc.returncode != 0 or not proc.stdout.strip():
+            return []
         data = json.loads(proc.stdout)
         out = []
         for e in data.get("entries") or []:
-            if e.get("id") and e.get("title"):
-                out.append({"title": str(e["title"]), "url": f"https://www.youtube.com/watch?v={e['id']}", "id": str(e["id"])})
+            u = e.get("webpage_url") or e.get("url")
+            if e.get("id") and e.get("title") and u:
+                out.append({"title": str(e["title"]), "url": str(u), "id": str(e["id"])})
         return out
     except Exception:
         return []
 
 
-def _fetch_apple_chart_queries() -> list[tuple[str, str]]:
-    queries: list[tuple[str, str]] = []
-    try:
-        r = requests.get(APPLE_USA_RSS, timeout=15)
-        if r.status_code == 200:
-            for row in ((r.json().get("feed") or {}).get("results")) or []:
-                if row.get("contentAdvisoryRating") == "Explicit":
-                    continue
-                name = row.get("name", "")
-                artist = row.get("artistName", "")
-                if name and artist and not EXPLICIT_RE.search(f"{name} {artist}"):
-                    queries.append((f"{artist} - {name} clean audio", "energetic_pop"))
-    except Exception as exc:
-        print(f"[warn] Apple RSS skipped: {exc}", file=sys.stderr)
-    return queries[:10]
+def _fetch_soundcloud_candidates(music_mode: str) -> list[dict[str, Any]]:
+    queries = SOUNDCLOUD_RF_QUERIES if music_mode == "ROYALTY_FREE" else SOUNDCLOUD_TRENDING_QUERIES
+    if music_mode == "TRENDING_GLOBAL":
+        try:
+            r = requests.get(APPLE_USA_RSS, timeout=12)
+            if r.status_code == 200:
+                for row in (((r.json().get("feed") or {}).get("results")) or [])[:6]:
+                    if row.get("contentAdvisoryRating") == "Explicit":
+                        continue
+                    queries = [(f"scsearch1:{row.get('artistName', '')} {row.get('name', '')}", "energetic_pop"), *queries]
+        except Exception:
+            pass
+
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for q, mood in queries:
+        for e in _yt_dlp_flat(q):
+            sid = f"sc_{e['id']}"
+            if sid in seen or EXPLICIT_RE.search(e["title"]):
+                continue
+            seen.add(sid)
+            out.append(
+                {
+                    "id": sid,
+                    "title": e["title"][:120],
+                    "url": e["url"],
+                    "source": "yt_dlp",
+                    "mood": mood,
+                    "mode": "ROYALTY_FREE" if music_mode == "ROYALTY_FREE" else "TRENDING_GLOBAL",
+                }
+            )
+    return out
 
 
 def _is_track_clean_gemini(title: str, gemini_key: str | None) -> bool:
@@ -77,8 +175,8 @@ def _is_track_clean_gemini(title: str, gemini_key: str | None) -> bool:
                         "parts": [
                             {
                                 "text": (
-                                    f"Is this track title/metadata clean, danceable, and safe for global Facebook Reels "
-                                    f"(not explicit/profane and not a poor-quality live/talking video)? "
+                                    "Is this track title/metadata clean, danceable, and safe for global Facebook Reels "
+                                    "(not explicit/profane and not a poor-quality talking podcast)? "
                                     f"Reply ONLY YES or NO.\nTitle: {title}"
                                 )
                             }
@@ -108,7 +206,6 @@ def analyze_audio_dsp(mp3_path: Path, default_mood: str) -> dict[str, Any]:
     bpm = float(np.atleast_1d(tempo)[0])
     beat_times = [round(float(t), 3) for t in librosa.frames_to_time(beat_frames, sr=sr)]
 
-    # Isolate <150Hz sub-bass kick energy for heavy beat drops
     hop = 512
     stft = np.abs(librosa.stft(y, n_fft=2048, hop_length=hop))
     freqs = librosa.fft_frequencies(sr=sr, n_fft=2048)
@@ -125,15 +222,13 @@ def analyze_audio_dsp(mp3_path: Path, default_mood: str) -> dict[str, Any]:
             if not drop_times or (ts - drop_times[-1]) >= min_gap:
                 drop_times.append(ts)
 
-    # Slide 30s window to find highest combined RMS + bass drop density (never blindly 0:00)
     rms = librosa.feature.rms(y=y, hop_length=hop)[0]
     times_rms = librosa.frames_to_time(np.arange(len(rms)), sr=sr, hop_length=hop)
     win_sec = min(30.0, max(12.0, dur * 0.6))
     best_start = 0.0
     best_score = -1.0
-    step_sec = 2.0
+    cur = 4.0 if dur > win_sec + 10.0 else 0.0
     max_start = max(0.0, dur - win_sec - 1.0)
-    cur = 4.0 if max_start > 8.0 else 0.0
     while cur <= max_start:
         mask = (times_rms >= cur) & (times_rms <= cur + win_sec)
         e_score = float(np.mean(rms[mask])) if np.any(mask) else 0.0
@@ -142,9 +237,8 @@ def analyze_audio_dsp(mp3_path: Path, default_mood: str) -> dict[str, Any]:
         if score > best_score:
             best_score = score
             best_start = cur
-        cur += step_sec
+        cur += 2.0
 
-    # Snap hook_start slightly before first drop inside that window so buildup lands into drop!
     drops_in_best = [d for d in drop_times if best_start <= d <= best_start + win_sec]
     first_drop_abs = drops_in_best[0] if drops_in_best else best_start + 2.0
     hook_start = max(0.0, round(first_drop_abs - 2.2, 2))
@@ -161,7 +255,26 @@ def analyze_audio_dsp(mp3_path: Path, default_mood: str) -> dict[str, Any]:
     }
 
 
-def _download_mp3(url: str, out_mp3: Path) -> Path:
+def _download_candidate_mp3(cand: dict[str, Any], out_mp3: Path) -> Path:
+    if cand["source"] == "audius":
+        raw = out_mp3.with_suffix(".raw")
+        with requests.get(cand["url"], stream=True, timeout=60, allow_redirects=True) as r:
+            r.raise_for_status()
+            with raw.open("wb") as fh:
+                for chunk in r.iter_content(chunk_size=1024 * 256):
+                    if chunk:
+                        fh.write(chunk)
+        proc = subprocess.run(
+            ["ffmpeg", "-y", "-i", str(raw), "-vn", "-ar", "44100", "-ac", "2", "-b:a", "192k", str(out_mp3)],
+            capture_output=True,
+            text=True,
+            timeout=90,
+        )
+        raw.unlink(missing_ok=True)
+        if proc.returncode == 0 and out_mp3.exists() and out_mp3.stat().st_size > 80_000:
+            return out_mp3
+        raise RuntimeError(f"Audius transcode failed: {proc.stderr[-140:]}")
+
     tmpl = str(out_mp3.with_suffix(".%(ext)s"))
     cmd = [
         sys.executable,
@@ -174,18 +287,18 @@ def _download_mp3(url: str, out_mp3: Path) -> Path:
         "--audio-quality",
         "192K",
         "--match-filter",
-        "duration > 35 & duration < 300",
+        "duration > 35 & duration < 320",
         "-o",
         tmpl,
-        url,
+        cand["url"],
     ]
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
     if proc.returncode == 0 and out_mp3.exists() and out_mp3.stat().st_size > 80_000:
         return out_mp3
-    raise RuntimeError(f"Audio download failed: {(proc.stderr or proc.stdout)[-160:]}")
+    raise RuntimeError(f"yt-dlp audio download failed: {(proc.stderr or proc.stdout)[-160:]}")
 
 
-def run_music_scout(repo_root: Path, music_mode: str = "TRENDING_GLOBAL", gemini_key: str | None = None, target_count: int = 22) -> None:
+def run_music_scout(repo_root: Path, music_mode: str = "TRENDING_GLOBAL", gemini_key: str | None = None, target_count: int = 24) -> None:
     index_path = repo_root / "state" / "music_index.json"
     if index_path.exists():
         index_data = json.loads(index_path.read_text(encoding="utf-8"))
@@ -196,7 +309,6 @@ def run_music_scout(repo_root: Path, music_mode: str = "TRENDING_GLOBAL", gemini
     now_iso = datetime.now(timezone.utc).isoformat()
     now_ts = time.time()
 
-    # Prune stale tracks (>= 5 uses AND older than 30 days)
     kept_tracks = []
     for t in existing_by_id.values():
         added_ts = float(t.get("added_ts") or now_ts)
@@ -205,28 +317,14 @@ def run_music_scout(repo_root: Path, music_mode: str = "TRENDING_GLOBAL", gemini
         kept_tracks.append(t)
     existing_by_id = {t["id"]: t for t in kept_tracks}
 
-    candidates: list[tuple[dict[str, str], str, str]] = []
-    if music_mode == "TRENDING_GLOBAL":
-        for q, mood in _fetch_apple_chart_queries():
-            for e in _yt_dlp_flat(f"ytsearch1:{q}"):
-                candidates.append((e, mood, "TRENDING_GLOBAL"))
-        for q, mood in TRENDING_SEARCH_QUERIES:
-            for e in _yt_dlp_flat(q):
-                candidates.append((e, mood, "TRENDING_GLOBAL"))
-    else:
-        for q, mood in ROYALTY_FREE_QUERIES:
-            for e in _yt_dlp_flat(q):
-                candidates.append((e, mood, "ROYALTY_FREE"))
-
-    # Also keep a few clean NCS tracks ready regardless so mode switch works anytime
+    candidates = _fetch_audius_candidates(music_mode) + _fetch_soundcloud_candidates(music_mode)
     if len(candidates) < target_count:
-        for q, mood in ROYALTY_FREE_QUERIES[:2]:
-            for e in _yt_dlp_flat(q):
-                candidates.append((e, mood, "ROYALTY_FREE"))
+        candidates.extend(_fetch_audius_candidates("TRENDING_GLOBAL"))
+        candidates.extend(_fetch_soundcloud_candidates("ROYALTY_FREE"))
 
+    print(f"[music_scout] Gathered {len(candidates)} candidate tracks (Audius + SoundCloud).")
     added = 0
     release_tag = "music-bank-live"
-    # Ensure GitHub Release exists for storing MP3 assets cleanly (zero git bloat)
     rel_check = subprocess.run(["gh", "release", "view", release_tag], capture_output=True, text=True)
     if rel_check.returncode != 0:
         subprocess.run(
@@ -236,19 +334,19 @@ def run_music_scout(repo_root: Path, music_mode: str = "TRENDING_GLOBAL", gemini
 
     with tempfile.TemporaryDirectory(prefix="music_scout_") as td:
         wdir = Path(td)
-        for entry, mood, mode_tag in candidates:
+        for cand in candidates:
             if added >= target_count:
                 break
-            tid = f"yt_{entry['id']}"
+            tid = cand["id"]
             if tid in existing_by_id:
                 continue
-            if not _is_track_clean_gemini(entry["title"], gemini_key):
+            if not _is_track_clean_gemini(cand["title"], gemini_key):
                 continue
 
             mp3_path = wdir / f"{tid}.mp3"
             try:
-                _download_mp3(entry["url"], mp3_path)
-                dsp = analyze_audio_dsp(mp3_path, mood)
+                _download_candidate_mp3(cand, mp3_path)
+                dsp = analyze_audio_dsp(mp3_path, cand["mood"])
                 up = subprocess.run(
                     ["gh", "release", "upload", release_tag, str(mp3_path), "--clobber"],
                     capture_output=True,
@@ -260,8 +358,8 @@ def run_music_scout(repo_root: Path, music_mode: str = "TRENDING_GLOBAL", gemini
 
                 existing_by_id[tid] = {
                     "id": tid,
-                    "title": entry["title"][:120],
-                    "mode": mode_tag,
+                    "title": cand["title"],
+                    "mode": cand["mode"],
                     "asset_name": mp3_path.name,
                     "added_at": now_iso,
                     "added_ts": int(now_ts),
@@ -270,7 +368,7 @@ def run_music_scout(repo_root: Path, music_mode: str = "TRENDING_GLOBAL", gemini
                     **dsp,
                 }
                 added += 1
-                print(f"[music_scout] Indexed {tid} ({dsp['bpm']} BPM, hook={dsp['hook_start_sec']}s, mode={mode_tag})")
+                print(f"[music_scout] Indexed {tid} ({dsp['bpm']} BPM, hook={dsp['hook_start_sec']}s, mood={cand['mood']})")
             except Exception as exc:
                 print(f"[warn] [music_scout] Skipped {tid}: {exc}", file=sys.stderr)
             finally:
