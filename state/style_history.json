@@ -1,5 +1,18 @@
 {
-  "recent_luts": [],
-  "recent_styles": [],
-  "recent_song_ids": []
+  "recent_luts": [
+    "gothic_noir_red",
+    "luxury_warm_gold"
+  ],
+  "recent_styles": [
+    "Dark Gothic Velocity",
+    "Luxury Gold Cinema"
+  ],
+  "recent_song_ids": [
+    "aud_pP0Zz0m",
+    "aud_Q48wbVw"
+  ],
+  "recent_fx_sigs": [
+    ["bass_directional_shake", "dramatic_slowmo_bridge", "exposure_beat_flash", "ghost_clone_echo", "kinetic_hook_text", "luma_fade", "neon_body_outline", "rgb_chromatic_split", "velocity_ramp"],
+    ["bass_directional_shake", "exposure_beat_flash", "ghost_clone_echo", "handheld_float", "kinetic_hook_text", "luma_fade", "neon_body_outline", "ramp_in_intro", "rgb_chromatic_split", "velocity_ramp"]
+  ]
 }
