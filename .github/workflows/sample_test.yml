@@ -1,0 +1,79 @@
+name: Sample Test (2 Bilibili Dance Edits - NO FB Publish)
+
+on:
+  workflow_dispatch:
+    inputs:
+      count:
+        description: "Number of latest Bilibili videos to edit as samples"
+        required: false
+        default: "2"
+
+jobs:
+  sample-edit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Cache rembg U2Net segmentation model
+        uses: actions/cache@v4
+        with:
+          path: ~/.u2net
+          key: bili-u2net-${{ runner.os }}
+
+      - name: Install ffmpeg and OpenCV/MediaPipe system libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libsndfile1 libgl1 libglib2.0-0 unzip
+
+      - name: Install BBDown Linux x64 binary
+        run: |
+          curl -fL "https://github.com/nilaoda/BBDown/releases/download/1.6.3/BBDown_1.6.3_20240814_linux-x64.zip" -o /tmp/bbdown.zip
+          unzip -o /tmp/bbdown.zip -d /tmp/bbdown_bin
+          chmod +x /tmp/bbdown_bin/BBDown
+          sudo mv /tmp/bbdown_bin/BBDown /usr/local/bin/BBDown
+          rm -rf /tmp/bbdown.zip /tmp/bbdown_bin
+
+      - name: Install Python dependencies & Playwright Chromium
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          playwright install chromium
+          playwright install-deps chromium
+
+      - name: Run 2-Sample AI Dance Auto-Editor (Zero FB Publish)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BILIBILI_UID: ${{ vars.BILIBILI_UID || '3546823809567163' }}
+          BILIBILI_COOKIES_TXT: ${{ secrets.BILIBILI_COOKIES_TXT }}
+          BILIBILI_AC_TIME_VALUE: ${{ secrets.BILIBILI_AC_TIME_VALUE }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MUSIC_MODE: ${{ vars.MUSIC_MODE || 'TRENDING_GLOBAL' }}
+          AUTO_PUBLISH_FB: "false"
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python -m src.main --mode sample --count "${{ inputs.count || '2' }}" --out-dir samples_out
+          ls -lh samples_out/
+
+      - name: Print Sample Editing Report
+        if: always()
+        run: |
+          if [ -f samples_out/sample_report.json ]; then
+            cat samples_out/sample_report.json
+          fi
+
+      - name: Upload 2 Sample Reels as Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: little-sticky-samples
+          path: samples_out/
+          retention-days: 7

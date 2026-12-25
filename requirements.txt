@@ -1,0 +1,14 @@
+requests>=2.31.0
+yt-dlp
+playwright>=1.48.0
+bilibili-cli
+bilibili-api-python>=17.4.0
+mediapipe==0.10.21
+rembg[cpu]>=2.0.59
+onnxruntime>=1.19.0
+librosa>=0.10.2
+soundfile>=0.12.1
+opencv-python-headless>=4.10.0
+numpy>=1.26.4,<2.0.0
+scipy>=1.13.0
+pillow>=10.3.0
