@@ -22,6 +22,7 @@ def _update_music_and_style_state(
     song_id: str,
     style_name: str,
     lut_name: str,
+    fx_list: list[str] | None = None,
 ) -> None:
     if music_index_path.exists():
         idx_data = json.loads(music_index_path.read_text(encoding="utf-8"))
@@ -31,9 +32,12 @@ def _update_music_and_style_state(
         music_index_path.write_text(json.dumps(idx_data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     hist = json.loads(style_history_path.read_text(encoding="utf-8")) if style_history_path.exists() else {}
-    hist["recent_luts"] = ([*(hist.get("recent_luts") or []), lut_name])[-5:]
-    hist["recent_styles"] = ([*(hist.get("recent_styles") or []), style_name])[-5:]
-    hist["recent_song_ids"] = ([*(hist.get("recent_song_ids") or []), song_id])[-5:]
+    hist["recent_luts"] = ([*(hist.get("recent_luts") or []), lut_name])[-8:]
+    hist["recent_styles"] = ([*(hist.get("recent_styles") or []), style_name])[-20:]
+    hist["recent_song_ids"] = ([*(hist.get("recent_song_ids") or []), song_id])[-10:]
+    if fx_list:
+        sig = sorted(set(x for x in fx_list if x not in ("auto_center_track_9x16", "crisp_unsharp_hd")))
+        hist["recent_fx_sigs"] = ([*(hist.get("recent_fx_sigs") or []), sig])[-5:]
     style_history_path.write_text(json.dumps(hist, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
@@ -117,7 +121,7 @@ def process_one_video(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Bilibili -> 50+ FX AI Dance Auto-Editor -> FB Reels")
+    parser = argparse.ArgumentParser(description="Bilibili -> 216-Style Pro Dance Auto-Editor -> FB Reels")
     parser.add_argument("--mode", choices=["sample", "auto"], default="auto")
     parser.add_argument("--count", type=int, default=2)
     parser.add_argument("--out-dir", default="samples_out")
@@ -182,7 +186,6 @@ def main() -> int:
         print(f"[main] Generated {len(summaries)} samples cleanly (AUTO_PUBLISH_FB={auto_publish_fb}, 0 FB uploads).")
         return 0
 
-    # Auto Mode
     unseen = fetch_latest_bilibili_videos(
         uid=uid,
         cookies_txt=cookies_txt,
@@ -221,6 +224,7 @@ def main() -> int:
                 info["song_id"],
                 info["style_archetype"],
                 info["lut"],
+                info["fx_timeline"],
             )
             _mark_bvid_posted(repo_root / "state" / "posted_ids.json", uid, item["bvid"])
     return 0
