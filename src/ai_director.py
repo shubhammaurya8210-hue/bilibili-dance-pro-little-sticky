@@ -147,7 +147,7 @@ def generate_edit_script(
     )
     parts.append({"text": prompt})
 
-    for model in ("gemini-2.5-flash", "gemini-flash-latest"):
+    for model in ("gemini-3.5-flash-lite", "gemini-3-flash-preview", "gemini-flash-latest"):
         try:
             r = requests.post(
                 f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
