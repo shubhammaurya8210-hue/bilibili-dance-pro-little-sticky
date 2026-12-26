@@ -1,18 +1,57 @@
 {
   "recent_luts": [
     "gothic_noir_red",
+    "luxury_warm_gold",
     "luxury_warm_gold"
   ],
   "recent_styles": [
     "Dark Gothic Velocity",
-    "Luxury Gold Cinema"
+    "Luxury Gold Cinema",
+    "CapCut Pro · Whip Hyper-Cut · Luxury Gold"
   ],
   "recent_song_ids": [
     "aud_pP0Zz0m",
-    "aud_Q48wbVw"
+    "aud_Q48wbVw",
+    "aud_pP0Zz0m"
   ],
   "recent_fx_sigs": [
-    ["bass_directional_shake", "dramatic_slowmo_bridge", "exposure_beat_flash", "ghost_clone_echo", "kinetic_hook_text", "luma_fade", "neon_body_outline", "rgb_chromatic_split", "velocity_ramp"],
-    ["bass_directional_shake", "exposure_beat_flash", "ghost_clone_echo", "handheld_float", "kinetic_hook_text", "luma_fade", "neon_body_outline", "ramp_in_intro", "rgb_chromatic_split", "velocity_ramp"]
+    [
+      "bass_directional_shake",
+      "dramatic_slowmo_bridge",
+      "exposure_beat_flash",
+      "ghost_clone_echo",
+      "kinetic_hook_text",
+      "luma_fade",
+      "neon_body_outline",
+      "rgb_chromatic_split",
+      "velocity_ramp"
+    ],
+    [
+      "bass_directional_shake",
+      "exposure_beat_flash",
+      "ghost_clone_echo",
+      "handheld_float",
+      "kinetic_hook_text",
+      "luma_fade",
+      "neon_body_outline",
+      "ramp_in_intro",
+      "rgb_chromatic_split",
+      "velocity_ramp"
+    ],
+    [
+      "ai_bokeh_spotlight",
+      "anamorphic_lens_flare",
+      "dramatic_slowmo_bridge",
+      "ease_out_zoom_pulse",
+      "exposure_beat_flash",
+      "halation_bloom_glow",
+      "handheld_float",
+      "kinetic_hook_text",
+      "luma_fade",
+      "ramp_in_intro",
+      "velocity_ramp",
+      "warm_light_leak",
+      "whip_pan_swipe"
+    ]
   ]
 }
