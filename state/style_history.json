@@ -2,17 +2,20 @@
   "recent_luts": [
     "gothic_noir_red",
     "luxury_warm_gold",
-    "luxury_warm_gold"
+    "luxury_warm_gold",
+    "dark_phonk_moody"
   ],
   "recent_styles": [
     "Dark Gothic Velocity",
     "Luxury Gold Cinema",
-    "CapCut Pro · Whip Hyper-Cut · Luxury Gold"
+    "CapCut Pro · Whip Hyper-Cut · Luxury Gold",
+    "Premiere Cut · Butter Slow-Mo · Dark Gothic"
   ],
   "recent_song_ids": [
     "aud_pP0Zz0m",
     "aud_Q48wbVw",
-    "aud_pP0Zz0m"
+    "aud_pP0Zz0m",
+    "sc_2050340636"
   ],
   "recent_fx_sigs": [
     [
@@ -52,6 +55,17 @@
       "velocity_ramp",
       "warm_light_leak",
       "whip_pan_swipe"
+    ],
+    [
+      "bw_bg_color_dancer",
+      "contrast_pop_drop",
+      "dolly_vertigo_zoom",
+      "dramatic_slowmo_bridge",
+      "halation_bloom_glow",
+      "luma_fade",
+      "micro_spin_snap",
+      "ramp_in_intro",
+      "velocity_ramp"
     ]
   ]
 }
